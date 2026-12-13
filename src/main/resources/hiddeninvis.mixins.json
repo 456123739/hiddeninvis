@@ -1,0 +1,15 @@
+{
+  "required": true,
+  "minVersion": "0.8.5",
+  "package": "dev.hiddeninvis.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "refmap": "hiddeninvis.refmap.json",
+  "client": [
+    "LivingEntityRendererMixin",
+    "ParticleEngineMixin",
+    "RenderStateShardAccessor"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

@@ -1,0 +1,78 @@
+plugins {
+    id 'java-library'
+    id 'net.minecraftforge.gradle' version '6.0.30'
+    id 'org.spongepowered.mixin' version '0.7.38'
+}
+
+version = mod_version
+group = mod_group_id
+
+base { archivesName = "${mod_id}-${minecraft_version}" }
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+repositories {
+    maven { url = 'https://repo.spongepowered.org/repository/maven-public/' }
+    mavenCentral()
+}
+
+minecraft {
+    mappings channel: 'official', version: minecraft_version
+    runs {
+        client {
+            workingDirectory file('run/client')
+            property 'forge.logging.console.level', 'info'
+            args '--quickPlaySingleplayer', 'test'
+        }
+        server {
+            workingDirectory file('run/server')
+            property 'forge.logging.console.level', 'info'
+        }
+    }
+}
+
+mixin {
+    // refmap 以静态文件随资源打包（src/main/resources/${mod_id}.refmap.json，已含 searge 映射）。
+    // 不让 AP 再生成同名文件：AP 输出不在任务输出里，命中构建缓存时会丢失 refmap，
+    // 也会和 processResources 产生 duplicate entry。
+    config "${mod_id}.mixins.json"
+}
+
+dependencies {
+    minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
+    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+
+    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testImplementation 'org.ow2.asm:asm-tree:9.8'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test', Test).configure { useJUnitPlatform() }
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 17
+}
+
+processResources {
+    def props = [
+            minecraft_version: minecraft_version,
+            forge_version    : forge_version,
+            mod_id           : mod_id,
+            mod_name         : mod_name,
+            mod_license      : mod_license,
+            mod_version      : mod_version,
+            mod_authors      : mod_authors,
+            mod_description  : mod_description,
+    ]
+    inputs.properties props
+    filesMatching(['META-INF/mods.toml']) {
+        expand props
+    }
+}
+
+tasks.named('jar') {
+    manifest { attributes(['MixinConfigs': "${mod_id}.mixins.json"]) }
+    finalizedBy 'reobfJar'
+}
