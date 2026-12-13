@@ -41,7 +41,7 @@ mixin {
 }
 
 dependencies {
-    compileOnly files("libs/kinetic-mixin-stubs.jar")
+    compileOnly files("$buildDir/stub-classes")
     minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
     annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
 
@@ -50,6 +50,20 @@ dependencies {
     testImplementation 'org.ow2.asm:asm-tree:9.8'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
+
+// Optional-mod signature stubs, compiled from src/mixinStubs/java against the Minecraft classpath.
+// They exist only so the annotation processor can validate the Kinetic mixin; neither the classes nor
+// Kinetic itself end up in the jar.
+tasks.register('compileMixinStubs', JavaCompile) {
+    source = fileTree('src/mixinStubs/java')
+    classpath = sourceSets.main.compileClasspath
+    destinationDirectory = file("$buildDir/stub-classes")
+    options.release = 17
+    options.encoding = 'UTF-8'
+}
+
+tasks.named('compileJava').configure { dependsOn 'compileMixinStubs' }
+tasks.named('compileTestJava').configure { dependsOn 'compileMixinStubs' }
 
 tasks.named('test', Test).configure { useJUnitPlatform() }
 
