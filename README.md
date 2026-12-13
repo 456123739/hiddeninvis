@@ -5,6 +5,8 @@ Minecraft **1.20.1 / Forge 47.x** 模组：魔改原版「隐身」效果，让�
 原版隐身只隐藏**身体模型**——盔甲、披风、手持物品、TACZ 枪械、饰品照样显示，药水粒子和跑步尘土还在飘，一受伤也照旧隐身。
 本模组把这四件事全部改掉，并且只用一个渲染事件 + 两个极小的 Mixin，几乎零性能开销。
 
+**仓库 / 下载**：<https://github.com/456123739/hiddeninvis> · 成品 jar 见 [Releases](https://github.com/456123739/hiddeninvis/releases/latest)
+
 ---
 
 ## 功能
