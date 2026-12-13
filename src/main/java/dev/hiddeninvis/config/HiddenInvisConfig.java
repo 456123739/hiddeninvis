@@ -35,9 +35,9 @@ public final class HiddenInvisConfig {
         builder.comment("Optical camouflage (renderMode = OPTICAL).").push("optical");
         OPTICAL_STRENGTH = builder
                 .comment("How strongly the background is displaced, in screen UV units.",
-                        "0.030 gives a clear but soft heat shimmer; 0.015 is subtle, 0.050 is strong.",
+                        "0.045 gives a clear but soft heat shimmer; 0.020 is subtle, 0.080 is strong.",
                         "The displacement is isotropic and scales with screen height.")
-                .defineInRange("opticalStrength", 0.030D, 0.0D, 0.08D);
+                .defineInRange("opticalStrength", 0.045D, 0.0D, 0.12D);
         OPTICAL_OPACITY = builder
                 .comment("How much of the displaced background replaces the body (1.0 = only the shimmer).")
                 .defineInRange("opticalOpacity", 1.0D, 0.0D, 1.0D);
@@ -113,6 +113,6 @@ public final class HiddenInvisConfig {
                            int blockReapplySeconds) {
 
         public static final Snapshot DEFAULT = new Snapshot(
-                RenderMode.OPTICAL, 0.030F, 1.0F, 14.0F, true, 1.5F, true, 0);
+                RenderMode.OPTICAL, 0.045F, 1.0F, 14.0F, true, 1.5F, true, 0);
     }
 }

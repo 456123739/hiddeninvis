@@ -90,7 +90,6 @@ public final class ClientEventHandler {
                 return;
             }
             CamoContext.beginCapture();
-            CamoCapture.addBounds(player, orthoWidth(), orthoHeight());
         }
     }
 
@@ -99,13 +98,7 @@ public final class ClientEventHandler {
         CamoContext.clear();
     }
 
-    private static float orthoWidth() {
-        return Minecraft.getInstance().getMainRenderTarget().width;
-    }
 
-    private static float orthoHeight() {
-        return Minecraft.getInstance().getMainRenderTarget().height;
-    }
 
     private static boolean isHiddenFromLocalPlayer(Player player) {
         if (player == null || ClientSettings.mode() == RenderMode.VANILLA) {

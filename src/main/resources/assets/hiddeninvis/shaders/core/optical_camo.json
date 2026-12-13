@@ -15,7 +15,7 @@
         
         { "name": "ScreenSize", "type": "float", "count": 2, "values": [ 1920.0, 1080.0 ] },
         { "name": "CamoTime", "type": "float", "count": 1, "values": [ 0.0 ] },
-        { "name": "CamoStrength", "type": "float", "count": 1, "values": [ 0.030 ] },
+        { "name": "CamoStrength", "type": "float", "count": 1, "values": [ 0.045 ] },
         { "name": "CamoOpacity", "type": "float", "count": 1, "values": [ 1.0 ] },
         { "name": "CamoSoftness", "type": "float", "count": 1, "values": [ 14.0 ] }
     ]

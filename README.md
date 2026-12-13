@@ -32,7 +32,7 @@ Minecraft **1.20.1 / Forge 47.x** 模组：魔改原版「隐身」效果，让�
 
 再放大一点，能看清条纹在身体轮廓内被扭曲、边缘是渐隐的（没有硬边）：![zoom](docs/previews/02-optical-zoom.png)
 
-默认强度 `opticalStrength = 0.030`，是很明显但不糊的热浪感；想更弱/更强就改这一个值（范围 0–0.08）。
+默认强度 `opticalStrength = 0.045`，是很明显但不糊的热浪感；想更弱/更强就改这一个值（范围 0–0.12）。
 
 ---
 
@@ -59,7 +59,7 @@ Minecraft **1.20.1 / Forge 47.x** 模组：魔改原版「隐身」效果，让�
 	renderMode = "OPTICAL"       # VANILLA / FULL / OPTICAL
 
 [optical]
-	opticalStrength = 0.030      # 背景位移强度（0～0.08，越大多热浪越明显）
+	opticalStrength = 0.045      # 背景位移强度（0～0.12，越大多热浪越明显）
 	opticalOpacity = 1.0         # 扰动区域替代身体的程度（0 = 只轻微叠加，1 = 完全替代）
 	opticalEdgeSoftness = 14.0   # 轮廓渐隐宽度（像素，2～48）
 

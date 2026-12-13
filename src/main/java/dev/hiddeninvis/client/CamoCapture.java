@@ -5,30 +5,30 @@ import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.phys.AABB;
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import net.minecraft.client.Minecraft;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
 
 /**
- * Collects the geometry of every hidden player during the entity pass, so it can be turned into a
- * silhouette after the world has finished rendering.
+ * Collects the geometry of every hidden player during the entity pass and bakes it into clip space,
+ * so the camouflage can be drawn after the world has finished rendering.
  *
  * <p>Why not draw while the entities are being rendered? Shader packs (Iris/Oculus) render the world
- * into their own G-buffers and explicitly disable colour writes for foreign shaders during that
- * phase, so a mod cannot draw anything meaningful there. Postponing the draw to the very end of the
- * frame works with and without shader packs through one single code path.</p>
+ * into their own G-buffers and disable colour writes for foreign shaders during that phase.</p>
  *
- * <p>Only vertex <em>positions</em> are kept: the mask shader needs nothing else, and that keeps the
- * captured footprint at 12 bytes per vertex. Vertices arrive already transformed by the pose stack
- * into camera-relative world space, so the recorded projection/model-view matrices reproduce the
- * exact same screen position later on.</p>
+ * <p>The vertices that reach a {@code VertexConsumer} are already in view space: the pose stack they
+ * are multiplied with carries the camera rotation. Baking therefore only needs the projection matrix.
+ * Multiplying by the model-view matrix as well would rotate the silhouette a second time and collapse
+ * it into a sliver whenever the body is turned - which is exactly the "only visible from some angles"
+ * bug this class used to have.</p>
+ *
+ * <p>The screen rectangle used by the later passes is derived from the captured vertices themselves,
+ * so it is always tight and cannot fall back to a stale or wrong projection.</p>
  */
 public final class CamoCapture {
 
     private static final Matrix4f PROJECTION = new Matrix4f();
-    private static final Matrix4f MODEL_VIEW = new Matrix4f();
-
     private static final Sink SINK = new Sink();
 
     private static boolean hasBounds;
@@ -36,64 +36,27 @@ public final class CamoCapture {
     private static float minY;
     private static float maxX;
     private static float maxY;
+    private static float screenWidth;
+    private static float screenHeight;
 
     private CamoCapture() {
     }
 
-    /**
-     * The consumer the hidden player's model writes into. The matrices are recorded on the first
-     * hidden player of the frame, i.e. exactly the ones the entity pass uses.
-     */
+    /** The consumer the hidden player's model writes into; records the projection on first use. */
     public static VertexConsumer sink() {
         if (!SINK.capturing) {
-            PROJECTION.set(RenderSystem.getProjectionMatrix());
-            MODEL_VIEW.set(RenderSystem.getModelViewMatrix());
+            recordMatrices();
             SINK.begin();
         }
         return SINK;
     }
 
-    /** Expands the screen-space rectangle the composite pass has to cover. */
-    public static void addBounds(Entity entity, float screenWidth, float screenHeight) {
-        // The recorded matrices are rotation-only (entity vertices are already camera relative), so
-        // the world-space box has to be shifted into camera space first.
-        net.minecraft.world.phys.Vec3 camera = net.minecraft.client.Minecraft.getInstance()
-                .gameRenderer.getMainCamera().getPosition();
-        AABB box = entity.getBoundingBox().move(-camera.x, -camera.y, -camera.z);
-        for (int i = 0; i < 8; i++) {
-            float x = (float) ((i & 1) == 0 ? box.minX : box.maxX);
-            float y = (float) ((i & 2) == 0 ? box.minY : box.maxY);
-            float z = (float) ((i & 4) == 0 ? box.minZ : box.maxZ);
-
-            Vector4f pos = new Vector4f(x, y, z, 1.0F);
-            pos.mul(MODEL_VIEW);
-            pos.mul(PROJECTION);
-            if (pos.w <= 1.0E-4F) {
-                // Behind the camera: be safe and cover the whole screen.
-                minX = 0.0F;
-                minY = 0.0F;
-                maxX = screenWidth;
-                maxY = screenHeight;
-                hasBounds = true;
-                return;
-            }
-            float sx = (pos.x / pos.w * 0.5F + 0.5F) * screenWidth;
-            float sy = (pos.y / pos.w * 0.5F + 0.5F) * screenHeight;
-            if (!hasBounds) {
-                minX = maxX = sx;
-                minY = maxY = sy;
-                hasBounds = true;
-            } else {
-                minX = Math.min(minX, sx);
-                maxX = Math.max(maxX, sx);
-                minY = Math.min(minY, sy);
-                maxY = Math.max(maxY, sy);
-            }
-        }
-    }
-
-    public static int capturedVertices() {
-        return SINK.positions;
+    private static void recordMatrices() {
+        PROJECTION.set(RenderSystem.getProjectionMatrix());
+        RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
+        screenWidth = main == null ? 1.0F : main.width;
+        screenHeight = main == null ? 1.0F : main.height;
+        hasBounds = false;
     }
 
     public static boolean hasGeometry() {
@@ -116,7 +79,7 @@ public final class CamoCapture {
         return maxY;
     }
 
-    /** Writes the collected geometry into the given builder (positions are in clip space). */
+    /** Writes the collected geometry into the given builder (positions are already clip space). */
     public static void emit(BufferBuilder buffer) {
         float[] data = SINK.data;
         int vertices = SINK.positions;
@@ -137,11 +100,7 @@ public final class CamoCapture {
         hasBounds = false;
     }
 
-    /**
-     * Position-only sink. Everything else the models report is dropped: the mask shader reads nothing
-     * but {@code Position}, and skipping the other attributes keeps both the capture and the upload
-     * tiny (a player model is well under a thousand vertices).
-     */
+    /** Position-only sink; everything else a model reports is dropped. */
     private static final class Sink implements VertexConsumer {
 
         private float[] data = new float[3 * 1024];
@@ -153,31 +112,42 @@ public final class CamoCapture {
             positions = 0;
         }
 
+        /** Projects one already view-space vertex and records it together with its screen extent. */
         private void put(float x, float y, float z) {
             if (!capturing) {
                 return;
             }
-            // Straight to clip space: the mask is drawn with a pass-through shader, so the pass never
-            // has to restore (or trust) global projection/model-view state.
-            Vector4f pos = new Vector4f(x, y, z, 1.0F);
-            pos.mul(MODEL_VIEW);
-            pos.mul(PROJECTION);
+            Vector4f pos = new Vector4f(x, y, z, 1.0F).mul(PROJECTION);
             if (pos.w <= 1.0E-4F) {
-                return;
+                return; // behind the camera
             }
-            float sx = pos.x / pos.w;
-            float sy = pos.y / pos.w;
-            float sz = pos.z / pos.w;
+            float ndcX = pos.x / pos.w;
+            float ndcY = pos.y / pos.w;
+            float ndcZ = pos.z / pos.w;
+
             int index = positions * 3;
             if (index + 3 > data.length) {
                 float[] grown = new float[data.length * 2];
                 System.arraycopy(data, 0, grown, 0, data.length);
                 data = grown;
             }
-            data[index] = sx;
-            data[index + 1] = sy;
-            data[index + 2] = sz;
+            data[index] = ndcX;
+            data[index + 1] = ndcY;
+            data[index + 2] = ndcZ;
             positions++;
+
+            float px = (ndcX * 0.5F + 0.5F) * screenWidth;
+            float py = (ndcY * 0.5F + 0.5F) * screenHeight;
+            if (!hasBounds) {
+                minX = maxX = px;
+                minY = maxY = py;
+                hasBounds = true;
+            } else {
+                minX = Math.min(minX, px);
+                maxX = Math.max(maxX, px);
+                minY = Math.min(minY, py);
+                maxY = Math.max(maxY, py);
+            }
         }
 
         @Override
@@ -188,17 +158,14 @@ public final class CamoCapture {
 
         @Override
         public VertexConsumer vertex(Matrix4f matrix, float x, float y, float z) {
-            // The model hands us local coordinates plus the pose matrix; the matrix has to be applied
-            // before projection (this is the contract of VertexConsumer#vertex(Matrix4f, ...)).
-            Vector4f pos = new Vector4f(x, y, z, 1.0F);
-            pos.mul(matrix);
+            // Apply the pose (which already contains the camera rotation) and nothing else.
+            Vector4f pos = new Vector4f(x, y, z, 1.0F).mul(matrix);
             put(pos.x, pos.y, pos.z);
             return this;
         }
 
         @Override
         public void endVertex() {
-            // Positions are recorded in vertex() already.
         }
 
         @Override
