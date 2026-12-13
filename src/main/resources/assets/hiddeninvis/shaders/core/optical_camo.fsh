@@ -40,10 +40,12 @@ float valueNoise(vec2 p) {
 // upwards over time; no sine-wave zigzag and no repeating "wavy cardboard" outline.
 vec2 flowingNoise(vec2 pixel) {
     float flow = CamoTime * 18.0;
-    float nx = 0.65 * valueNoise(vec2(pixel.x / 76.0 + 3.1, (pixel.y - flow) / 76.0 + 7.7))
-             + 0.35 * valueNoise(vec2(pixel.x / 27.0 + 17.3, (pixel.y - flow * 1.55) / 27.0 + 1.9));
-    float ny = 0.65 * valueNoise(vec2(pixel.x / 76.0 + 31.4, (pixel.y - flow) / 76.0 + 19.2))
-             + 0.35 * valueNoise(vec2(pixel.x / 27.0 + 5.6, (pixel.y - flow * 1.55) / 27.0 + 27.8));
+    float nx = 0.55 * valueNoise(vec2(pixel.x / 76.0 + 3.1, (pixel.y - flow) / 76.0 + 7.7))
+             + 0.30 * valueNoise(vec2(pixel.x / 27.0 + 17.3, (pixel.y - flow * 1.55) / 27.0 + 1.9))
+             + 0.15 * valueNoise(vec2(pixel.x / 11.0 + 41.7, (pixel.y - flow * 2.3) / 11.0 + 9.4));
+    float ny = 0.55 * valueNoise(vec2(pixel.x / 76.0 + 31.4, (pixel.y - flow) / 76.0 + 19.2))
+             + 0.30 * valueNoise(vec2(pixel.x / 27.0 + 5.6, (pixel.y - flow * 1.55) / 27.0 + 27.8))
+             + 0.15 * valueNoise(vec2(pixel.x / 11.0 + 12.8, (pixel.y - flow * 2.3) / 11.0 + 33.1));
     // Value noise spends most of its range near 0.5. Normalising makes the server-side strength
     // setting correspond to an actually visible displacement.
     return (vec2(nx, ny) - 0.5) * 4.4;

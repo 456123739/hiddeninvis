@@ -32,7 +32,7 @@ Minecraft **1.20.1 / Forge 47.x** 模组：魔改原版「隐身」效果，让�
 
 再放大一点，能看清条纹在身体轮廓内被扭曲、边缘是渐隐的（没有硬边）：![zoom](docs/previews/02-optical-zoom.png)
 
-默认强度 `opticalStrength = 0.012`（约 10 像素），已经是很明显的热浪感；想更弱/更强就改这一个值。
+默认强度 `opticalStrength = 0.030`，是很明显但不糊的热浪感；想更弱/更强就改这一个值（范围 0–0.08）。
 
 ---
 
@@ -59,9 +59,9 @@ Minecraft **1.20.1 / Forge 47.x** 模组：魔改原版「隐身」效果，让�
 	renderMode = "OPTICAL"       # VANILLA / FULL / OPTICAL
 
 [optical]
-	opticalStrength = 0.012      # 背景位移强度（屏幕 UV；1080p 下约 10 像素，0～0.05）
+	opticalStrength = 0.030      # 背景位移强度（0～0.08，越大多热浪越明显）
 	opticalOpacity = 1.0         # 扰动区域替代身体的程度（0 = 只轻微叠加，1 = 完全替代）
-	opticalEdgeSoftness = 10.0   # 轮廓渐隐宽度（像素，2～48）
+	opticalEdgeSoftness = 14.0   # 轮廓渐隐宽度（像素，2～48）
 
 [particles]
 	hideParticles = true         # 是否屏蔽隐形玩家周围的粒子
@@ -88,27 +88,30 @@ Minecraft **1.20.1 / Forge 47.x** 模组：魔改原版「隐身」效果，让�
   原版影子本身就对隐形实体跳过（`EntityRenderDispatcher` 里 `!entity.isInvisible()` 判定），无需处理。
 
 * **OPTICAL（光学隐身 / 空气扰动折射）**
-  效果本质是「不画身体，改画背景的错位采样」，分两步：
+  效果本质是「不画身体，改画背景的错位采样」，分三步：
 
-  1. **收集几何**：世界渲染到这个隐身玩家时，不画他的模型，而是把模型顶点（已经带姿势、已经转换到
-     相机相对坐标）抄进一个数组，顺手把 CPU 端投影成裁剪空间坐标。盔甲/披风/手持物/饰品所在的
-     RenderLayer 循环照旧跳过。这一步不动 GL，所以在任何光影下都安全。
-  2. **收尾画一遍**：整帧渲染结束（光影包的 final pass 之后、GUI 之前）把主帧缓冲拷进一张纹理
-     （`glCopyTexSubImage2D`，纯 GPU，无回读），再把上一步收集的几何用自定义 core shader
-     `hiddeninvis:optical_camo` 画回去：片元用 `gl_FragCoord` 得屏幕坐标，叠三组相位/频率不同的正弦做位移，
-     然后采样那张拷贝纹理 —— 身体位置显示的就是「被扭曲的背景」。红蓝通道位移量略有差异，像一层真的折射。
+  1. **轮廓**：世界渲染到这个隐身玩家时，不画他的模型，而是把顶点（已带姿势、已转到相机相对坐标）
+     抄下来并在 CPU 端投到裁剪空间；盔甲/披风/手持物/饰品所在的 RenderLayer 循环照旧跳过。
+     帧尾（光影包 final pass 之后、GUI 之前）把这些顶点画成一张**纯白轮廓图**，深度附件直接借用主帧缓冲的
+     深度纹理，所以墙、树叶、地形对轮廓的遮挡是硬件做的，不需要拷贝深度。
+  2. **柔边**：对轮廓做一次**可分离高斯模糊**（横向一个 pass，纵向在合成时顺带做），半径 =
+     `opticalEdgeSoftness` 像素。模糊后的轮廓是**形状感知**的：它跟着头、手臂、腿走，
+     而不是在矩形包围盒边缘淡出，因此不会出现「方形渐隐」或「一圈光晕」。
+  3. **折射**：合成时用同一张模糊轮廓做遮罩，把整帧拷贝按**非周期流动噪声**错位采样后按遮罩混合。
+     遮罩会自然溢出轮廓外若干像素，所以轮廓线彻底消失，是真的「化进背景」。
 
-  **软边**：玩家屏幕包围盒会作为 uniform 传进 shader，越靠近轮廓边，位移量与不透明度越趋近 0
-  （`opticalEdgeSoftness` 像素宽），所以效果是「渐隐进背景」，不会有一圈硬边。
+  噪声是三层不同尺度的 value noise（约 76 / 27 / 11 像素）叠加，随时间向上流动，
+  没有正弦周期，因此不会出现「纸板波浪」式的规则边缘；也没有色散、描边或冷色贴片，
+  在纯色背景上表现为完全消失而不是一块有色雾。
 
-  **开销**：每可见隐身玩家每帧 1 次整帧拷贝（一次 GPU blit）+ 一次几何 draw call + 覆盖像素上的 3 次纹理
-  采样和几个 sin；没有额外 render target、没有 CPU 回读、没有逐帧内存分配。
+  **开销**：每帧 1 次整帧 GPU 拷贝 + 3 个小 draw（轮廓、横向模糊、合成），
+  模糊与合成都只覆盖玩家屏幕包围盒外扩一点点；没有 CPU 回读、没有额外深度拷贝、没有逐帧分配。
 
-  **为什么放在帧尾而不是实体阶段**：Iris/Oculus 在世界渲染阶段把外来 shader 的颜色写入关掉（它们的
-  `MixinShaderInstance` 会 `colorMask(false)`），所以实体阶段根本画不出东西；而 final pass 之后
-  `isRenderingWorld=false`，颜色写入恢复正常，同一个 shader 就能正常画了 —— 一份代码同时适配有/无光影。
+  **为什么放在帧尾**：Iris/Oculus 在世界渲染阶段会关闭外来 shader 的颜色写入，
+  而 final pass 之后 `isRenderingWorld=false`，写入恢复，所以同一份代码在有/无光影下都能画。
 
-  注入方式全部是「改调用参数 / 转发原调用」而不是删除指令，别的模组在同一处注入不会被打断。
+  离线调参工具在 `tools/offline-camo/`：用真实截图 + 注入的干净底板合成对比图，
+  不启动客户端就能一次看多组强度/柔边/噪声组合，避免「一改就开客户端」的低效循环。
 
 * **受伤破隐**：`LivingHurtEvent` + `LivingDamageEvent`（`EventPriority.LOWEST`，被其他模组取消则跳过），`LivingEntity#removeEffect` 会立即同步到客户端。可选 `MobEffectEvent.Applicable` 结果 `DENY` 实现破隐后锁定。
 
@@ -118,6 +121,18 @@ Minecraft **1.20.1 / Forge 47.x** 模组：魔改原版「隐身」效果，让�
 * **配置下发**：一个可选 `SimpleChannel`（`hiddeninvis:main`），只有一个 `S2C` 包；用 `isRemotePresent` 保证了不会往没有装模组的客户端发包。
 
 ---
+
+## 与「替换玩家模型」类模组的兼容（kinetic / Yes Steve Model 等）
+
+* **可见玩家**：完全不动它们，渲染结果和只装它们时一致。
+* **隐身玩家（FULL）**：在 `RenderPlayerEvent.Pre` / `RenderLivingEvent.Pre` 直接取消，
+  它们自己也拿不到绘制机会，所以不会漏出模型或配件。
+* **隐身玩家（OPTICAL）**：
+  * **kinetic**：通过可选适配层（仅当检测到 kinetic 才加载，不写死依赖、不反射它的类）
+    接管三处——强制它为本体取 RenderType、把本体顶点送进同一个轮廓捕获器、跳过披风/手持物/头部等 Geo 层。
+    它最终仍走 `NativeRenderer → VertexConsumer` 回退写入，所以动画姿势被保留，光学效果与其他玩家一致。
+  * **其他接管玩家渲染的模组**：没有可用的捕获入口，直接降级为「完全隐身」，
+    绝不会出现「配置了光学隐身却看到一个不透明的人」。
 
 ## 与「替换玩家模型」类模组的兼容（kinetic / Yes Steve Model 等）
 
