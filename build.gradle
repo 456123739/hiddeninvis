@@ -65,6 +65,37 @@ tasks.register('compileMixinStubs', JavaCompile) {
 tasks.named('compileJava').configure { dependsOn 'compileMixinStubs' }
 tasks.named('compileTestJava').configure { dependsOn 'compileMixinStubs' }
 
+// The shipped refmap is a static resource (the annotation processor's output is not a task output, so
+// a cache hit would drop it). Fail the build if it ever falls behind the generated table again.
+tasks.register('checkRefmap') {
+    dependsOn 'compileJava'
+    doLast {
+        def generated = file("$buildDir/tmp/compileJava/compileJava-refmap.json")
+        def shipped = file('src/main/resources/hiddeninvis.refmap.json')
+        if (!generated.exists()) {
+            logger.warn('checkRefmap: no generated refmap available, skipping comparison')
+            return
+        }
+        def toMap = { File f -> new groovy.json.JsonSlurper().parse(f).mappings }
+        def a = toMap(generated)
+        def b = toMap(shipped)
+        def problems = []
+        a.each { mixin, members ->
+            members.each { member, target ->
+                if (b[mixin] == null || b[mixin][member] != target) {
+                    problems << "  $mixin : $member -> $target"
+                }
+            }
+        }
+        if (!problems.isEmpty()) {
+            throw new GradleException('hiddeninvis.refmap.json is missing entries:\n' + problems.join('\n')
+                    + '\nRun: cp ' + generated + ' ' + shipped)
+        }
+    }
+}
+
+tasks.named('check').configure { dependsOn 'checkRefmap' }
+
 tasks.named('test', Test).configure { useJUnitPlatform() }
 
 tasks.withType(JavaCompile).configureEach {

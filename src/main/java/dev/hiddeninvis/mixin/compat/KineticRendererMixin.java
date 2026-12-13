@@ -26,6 +26,7 @@ public abstract class KineticRendererMixin {
 
     /** Kinetic returns a null render type for invisible players; ask for the body so we can capture it. */
     @ModifyArg(
+            require = 0,
             method = RENDER_ANIMATABLE,
             at = @At(value = "INVOKE", target =
                     "Lcom/kinetic/geckolib3/geo/GeoReplacedEntityRenderer;getRenderType("
@@ -38,6 +39,7 @@ public abstract class KineticRendererMixin {
 
     /** Redirect only Kinetic's body submission into the capture sink; its pose and animation stay intact. */
     @ModifyArg(
+            require = 0,
             method = RENDER_ANIMATABLE,
             at = @At(value = "INVOKE", target =
                     "Lcom/kinetic/geckolib3/geo/GeoReplacedEntityRenderer;render("
@@ -53,7 +55,7 @@ public abstract class KineticRendererMixin {
     }
 
     /** Armour, capes, held items and other attachments must not remain visible around the refraction. */
-    @Inject(method = "renderLayer", at = @At("HEAD"), cancellable = true)
+    @Inject(require = 0, method = "renderLayer", at = @At("HEAD"), cancellable = true)
     private void hiddeninvis$skipGeoLayers(CallbackInfo ci) {
         if (CamoContext.isCapturing()) {
             ci.cancel();

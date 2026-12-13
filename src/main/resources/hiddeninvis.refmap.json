@@ -1,5 +1,9 @@
 {
   "mappings": {
+    "dev/hiddeninvis/mixin/GameRendererMixin": {
+      "Lnet/minecraft/client/renderer/GameRenderer;renderLevel(FJLcom/mojang/blaze3d/vertex/PoseStack;)V": "Lnet/minecraft/client/renderer/GameRenderer;m_109089_(FJLcom/mojang/blaze3d/vertex/PoseStack;)V",
+      "render(FJZ)V": "Lnet/minecraft/client/renderer/GameRenderer;m_109093_(FJZ)V"
+    },
     "dev/hiddeninvis/mixin/ParticleEngineMixin": {
       "createParticle(Lnet/minecraft/core/particles/ParticleOptions;DDDDDD)Lnet/minecraft/client/particle/Particle;": "Lnet/minecraft/client/particle/ParticleEngine;m_107370_(Lnet/minecraft/core/particles/ParticleOptions;DDDDDD)Lnet/minecraft/client/particle/Particle;"
     },
@@ -12,6 +16,10 @@
   },
   "data": {
     "searge": {
+      "dev/hiddeninvis/mixin/GameRendererMixin": {
+        "Lnet/minecraft/client/renderer/GameRenderer;renderLevel(FJLcom/mojang/blaze3d/vertex/PoseStack;)V": "Lnet/minecraft/client/renderer/GameRenderer;m_109089_(FJLcom/mojang/blaze3d/vertex/PoseStack;)V",
+        "render(FJZ)V": "Lnet/minecraft/client/renderer/GameRenderer;m_109093_(FJZ)V"
+      },
       "dev/hiddeninvis/mixin/ParticleEngineMixin": {
         "createParticle(Lnet/minecraft/core/particles/ParticleOptions;DDDDDD)Lnet/minecraft/client/particle/Particle;": "Lnet/minecraft/client/particle/ParticleEngine;m_107370_(Lnet/minecraft/core/particles/ParticleOptions;DDDDDD)Lnet/minecraft/client/particle/Particle;"
       },

@@ -38,6 +38,7 @@ public abstract class LivingEntityRendererMixin {
     private static long lastLog;
 
     @ModifyArg(
+            require = 0,
             method = MixinTargets.LIVING_ENTITY_RENDER,
             at = @At(value = "INVOKE", target = MixinTargets.GET_RENDER_TYPE),
             index = 2)
@@ -46,6 +47,7 @@ public abstract class LivingEntityRendererMixin {
     }
 
     @Redirect(
+            require = 0,
             method = MixinTargets.LIVING_ENTITY_RENDER,
             at = @At(value = "INVOKE", target = MixinTargets.MODEL_RENDER_TO_BUFFER))
     @SuppressWarnings("rawtypes")
@@ -62,6 +64,7 @@ public abstract class LivingEntityRendererMixin {
     }
 
     @Redirect(
+            require = 0,
             method = MixinTargets.LIVING_ENTITY_RENDER,
             at = @At(value = "INVOKE", target = MixinTargets.RENDER_LAYER_RENDER))
     @SuppressWarnings({"rawtypes", "unchecked"})

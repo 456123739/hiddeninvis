@@ -20,6 +20,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class GameRendererMixin {
 
     @Inject(
+            require = 0,
             method = MixinTargets.GAME_RENDER,
             at = @At(value = "INVOKE", target = MixinTargets.LEVEL_RENDER_LEVEL, shift = At.Shift.AFTER))
     private void hiddeninvis$afterLevel(float partialTick, long nanoTime, boolean renderLevel, CallbackInfo ci) {

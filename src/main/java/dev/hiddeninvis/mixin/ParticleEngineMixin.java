@@ -17,7 +17,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(ParticleEngine.class)
 public abstract class ParticleEngineMixin {
 
-    @Inject(method = MixinTargets.PARTICLE_ENGINE_CREATE_PARTICLE, at = @At("HEAD"), cancellable = true)
+    @Inject(require = 0, method = MixinTargets.PARTICLE_ENGINE_CREATE_PARTICLE, at = @At("HEAD"), cancellable = true)
     private void hiddeninvis$suppressParticlesOfInvisiblePlayers(ParticleOptions options,
                                                                  double x, double y, double z,
                                                                  double xSpeed, double ySpeed, double zSpeed,
