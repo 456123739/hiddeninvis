@@ -4,10 +4,12 @@
   "package": "dev.hiddeninvis.mixin",
   "compatibilityLevel": "JAVA_17",
   "refmap": "hiddeninvis.refmap.json",
+  "plugin": "dev.hiddeninvis.mixin.HiddenInvisMixinPlugin",
   "client": [
     "GameRendererMixin",
     "LivingEntityRendererMixin",
-    "ParticleEngineMixin"
+    "ParticleEngineMixin",
+    "compat.KineticRendererMixin"
   ],
   "injectors": {
     "defaultRequire": 1

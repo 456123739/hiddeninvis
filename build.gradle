@@ -41,6 +41,7 @@ mixin {
 }
 
 dependencies {
+    compileOnly files("libs/kinetic-mixin-stubs.jar")
     minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
     annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
 

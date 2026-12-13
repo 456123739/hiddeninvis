@@ -1,0 +1,7 @@
+{
+    "vertex": "hiddeninvis:camo_mask",
+    "fragment": "hiddeninvis:camo_mask",
+    "attributes": ["Position", "Color", "UV0", "UV1", "UV2", "Normal"],
+    "samplers": [],
+    "uniforms": []
+}

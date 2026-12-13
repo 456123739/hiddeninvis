@@ -24,6 +24,14 @@ public final class ClientModSetup {
     public static void onRegisterShaders(RegisterShadersEvent event) throws IOException {
         event.registerShader(
                 new net.minecraft.client.renderer.ShaderInstance(event.getResourceProvider(),
+                        "hiddeninvis:camo_mask", DefaultVertexFormat.NEW_ENTITY),
+                OpticalCamoRenderer::acceptMaskShader);
+        event.registerShader(
+                new net.minecraft.client.renderer.ShaderInstance(event.getResourceProvider(),
+                        "hiddeninvis:camo_blur", DefaultVertexFormat.NEW_ENTITY),
+                OpticalCamoRenderer::acceptBlurShader);
+        event.registerShader(
+                new net.minecraft.client.renderer.ShaderInstance(event.getResourceProvider(),
                         "hiddeninvis:optical_camo", DefaultVertexFormat.NEW_ENTITY),
                 OpticalCamoRenderer::acceptCamoShader);
     }

@@ -77,10 +77,11 @@ public final class ClientEventHandler {
             return;
         }
         if (mode == RenderMode.OPTICAL) {
-            if (!(event.getRenderer() instanceof PlayerRenderer)) {
-                // The player renderer was replaced by another mod (kinetic, YSM, ...). Its drawing
-                // never goes through LivingEntityRenderer#render, so there is no geometry to collect -
-                // degrade to a complete hide instead of showing a fully opaque model.
+            if (!(event.getRenderer() instanceof PlayerRenderer)
+                    && !KineticCompat.canCapture(event.getRenderer())) {
+                // An unknown replacement renderer does not expose a capture entry point. Kinetic has a
+                // dedicated adapter and takes the same optical path as vanilla; anything else falls
+                // back to a complete hide instead of leaking an opaque model.
                 event.setCanceled(true);
                 return;
             }

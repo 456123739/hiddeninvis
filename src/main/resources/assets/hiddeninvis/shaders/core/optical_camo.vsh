@@ -1,8 +1,5 @@
 #version 150
 
-// Positions arrive in clip space (baked on the CPU from the exact matrices of the entity pass), so
-// this stage is a pure pass-through and never depends on - or disturbs - global matrix state.
-
 in vec3 Position;
 in vec2 UV0;
 

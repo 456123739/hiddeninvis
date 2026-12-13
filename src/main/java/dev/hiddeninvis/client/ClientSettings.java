@@ -9,9 +9,9 @@ import dev.hiddeninvis.RenderMode;
 public final class ClientSettings {
 
     private static volatile RenderMode mode = RenderMode.OPTICAL;
-    private static volatile float opticalStrength = 0.012F;
+    private static volatile float opticalStrength = 0.030F;
     private static volatile float opticalOpacity = 1.0F;
-    private static volatile float opticalEdgeSoftness = 10.0F;
+    private static volatile float opticalEdgeSoftness = 14.0F;
     private static volatile boolean hideParticles = true;
     private static volatile float particleHideRadius = 1.5F;
 
@@ -21,7 +21,7 @@ public final class ClientSettings {
     public static void apply(RenderMode newMode, float newStrength, float newOpacity, float newEdgeSoftness,
                              boolean newHideParticles, float newRadius) {
         mode = newMode == null ? RenderMode.OPTICAL : newMode;
-        opticalStrength = clamp(newStrength, 0.0F, 0.05F);
+        opticalStrength = clamp(newStrength, 0.0F, 0.08F);
         opticalOpacity = clamp(newOpacity, 0.0F, 1.0F);
         opticalEdgeSoftness = clamp(newEdgeSoftness, 2.0F, 48.0F);
         hideParticles = newHideParticles;

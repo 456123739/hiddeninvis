@@ -1,0 +1,12 @@
+{
+    "vertex": "hiddeninvis:camo_blur",
+    "fragment": "hiddeninvis:camo_blur",
+    "attributes": ["Position", "Color", "UV0", "UV1", "UV2", "Normal"],
+    "samplers": [
+        { "name": "MaskSampler" }
+    ],
+    "uniforms": [
+        { "name": "ScreenSize", "type": "float", "count": 2, "values": [ 1920.0, 1080.0 ] },
+        { "name": "CamoSoftness", "type": "float", "count": 1, "values": [ 14.0 ] }
+    ]
+}

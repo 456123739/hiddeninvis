@@ -12,25 +12,28 @@ import net.minecraft.client.renderer.ShaderInstance;
 import org.lwjgl.opengl.GL11;
 
 /**
- * Optical camouflage: the hidden player is not drawn while the world is rendered. Right after the
- * world (and after any shader pack's final composite), his geometry - collected by
- * {@link CamoCapture} and already baked into clip space - is drawn again, this time with a shader
- * that samples a copy of the finished frame at a slightly warped position. The result is the player
- * replaced by a shimmering piece of air.
+ * Optical camouflage built from the player's actual silhouette, not from his rectangular hitbox.
  *
- * <p>Why after the world instead of during it: Iris/Oculus render the world into their own G-buffers
- * and disable colour writes for foreign shaders during that phase. Once their final pass has written
- * the image, an ordinary mod shader can draw on top of it again - so this single code path works
- * with and without shader packs.</p>
+ * <p>The entity pass only records geometry. After the world (and a shader pack's final composite)
+ * has finished, three small draws produce the effect:</p>
+ * <ol>
+ *     <li>the recorded geometry becomes a silhouette, depth-tested against the borrowed world depth;</li>
+ *     <li>a nine-tap horizontal Gaussian softens that silhouette;</li>
+ *     <li>the composite applies the vertical Gaussian, samples the finished frame with a flowing
+ *     noise displacement and blends it in through the resulting soft mask.</li>
+ * </ol>
  *
- * <p>Cost: one full frame copy (a single GPU blit, no read-back) plus one draw call for the collected
- * geometry, only while a hidden player is actually visible.</p>
+ * <p>Because the mask is blurred in screen space, the transition follows arms, head and legs instead
+ * of fading at the edges of a rectangle. The composite also covers a small area <em>outside</em> the
+ * silhouette, which removes the hard outline completely.</p>
  */
 public final class OpticalCamoRenderer {
 
     private static final long START_NANOS = System.nanoTime();
 
     private static ShaderInstance camoShader;
+    private static ShaderInstance maskShader;
+    private static ShaderInstance blurShader;
 
     private OpticalCamoRenderer() {
     }
@@ -39,8 +42,16 @@ public final class OpticalCamoRenderer {
         camoShader = shader;
     }
 
+    public static void acceptMaskShader(ShaderInstance shader) {
+        maskShader = shader;
+    }
+
+    public static void acceptBlurShader(ShaderInstance shader) {
+        blurShader = shader;
+    }
+
     public static boolean ready() {
-        return camoShader != null;
+        return camoShader != null && maskShader != null && blurShader != null;
     }
 
     /** Called once per frame, after the level (and any shader pack's composite) has been rendered. */
@@ -57,20 +68,17 @@ public final class OpticalCamoRenderer {
             return;
         }
 
-        int sceneTexture = -1;
         try {
-            // 1. Grab the finished frame. Everything the effect samples lives in this texture, so the
-            //    player's own pixels never feed back into the picture.
+            // Copy before touching the mask: the copy is the finished background, with no player in it.
             main.bindWrite(true);
-            sceneTexture = ScreenCopyTexture.capture(main);
-            if (sceneTexture <= 0) {
+            int sceneTexture = ScreenCopyTexture.capture(main);
+            if (sceneTexture <= 0 || !CamoMaskTarget.ensure(main)) {
                 return;
             }
 
-            // 2. Draw the collected geometry with the refraction shader. It is drawn into the main
-            //    framebuffer with the world's depth buffer still attached, so walls and leaves hide
-            //    the effect exactly like they would hide the player.
-            drawCamo(main, sceneTexture);
+            drawSilhouette(main);
+            blurHorizontal(main);
+            composite(main, sceneTexture, CamoMaskTarget.blurTexture());
         } finally {
             RenderSystem.depthMask(true);
             RenderSystem.enableDepthTest();
@@ -83,37 +91,96 @@ public final class OpticalCamoRenderer {
         }
     }
 
-    private static void drawCamo(RenderTarget main, int sceneTexture) {
-        float width = main.width;
-        float height = main.height;
+    private static void drawSilhouette(RenderTarget main) {
+        CamoMaskTarget.bindMask(main);
+        RenderSystem.clearColor(0.0F, 0.0F, 0.0F, 0.0F);
+        RenderSystem.clear(GL11.GL_COLOR_BUFFER_BIT, Minecraft.ON_OSX);
 
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
+        RenderSystem.disableBlend();
         RenderSystem.enableDepthTest();
         RenderSystem.depthFunc(GL11.GL_LEQUAL);
         RenderSystem.depthMask(false);
         RenderSystem.disableCull();
+        RenderSystem.colorMask(true, true, true, true);
 
-        RenderSystem.setShader(() -> camoShader);
-        ShaderInstance shader = camoShader;
-        // setSampler is the sanctioned path: it fills the shader's sampler map, so apply() uploads the
-        // unit index and binds the texture itself.
-        shader.setSampler("ScreenSampler", sceneTexture);
-
-        set(shader, "ScreenSize", width, height);
-        set(shader, "CamoTime", (float) ((System.nanoTime() - START_NANOS) / 1.0E9));
-        set(shader, "CamoStrength", ClientSettings.opticalStrength());
-        set(shader, "CamoOpacity", ClientSettings.opticalOpacity());
-        set(shader, "CamoSoftness", Math.max(2.0F, ClientSettings.opticalEdgeSoftness()));
-        set(shader, "CamoRect", CamoCapture.minX(), CamoCapture.minY(), CamoCapture.maxX(), CamoCapture.maxY());
-
-        // Re-emit the collected vertices; positions are already in clip space, so no matrix state has
-        // to be touched (and none can be broken for the rest of the frame).
+        RenderSystem.setShader(() -> maskShader);
         Tesselator tesselator = Tesselator.getInstance();
         BufferBuilder buffer = tesselator.getBuilder();
         buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.NEW_ENTITY);
         CamoCapture.emit(buffer);
         tesselator.end();
+    }
+
+    private static void blurHorizontal(RenderTarget main) {
+        CamoMaskTarget.bindBlur(main);
+        RenderSystem.disableDepthTest();
+        RenderSystem.depthMask(false);
+        RenderSystem.disableBlend();
+
+        RenderSystem.setShader(() -> blurShader);
+        blurShader.setSampler("MaskSampler", CamoMaskTarget.maskTexture());
+        set(blurShader, "ScreenSize", (float) main.width, (float) main.height);
+        set(blurShader, "CamoSoftness", Math.max(2.0F, ClientSettings.opticalEdgeSoftness()));
+
+        float pad = Math.max(2.0F, ClientSettings.opticalEdgeSoftness()) * 2.0F
+                + ClientSettings.opticalStrength() * main.height * 1.5F + 4.0F;
+        drawRect(main,
+                Math.max(0.0F, CamoCapture.minX() - pad),
+                Math.max(0.0F, CamoCapture.minY() - pad),
+                Math.min(main.width, CamoCapture.maxX() + pad),
+                Math.min(main.height, CamoCapture.maxY() + pad));
+    }
+
+    private static void composite(RenderTarget main, int sceneTexture, int maskTexture) {
+        main.bindWrite(true);
+        RenderSystem.disableDepthTest(); // occlusion was already resolved by the silhouette pass
+        RenderSystem.depthMask(false);
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.disableCull();
+
+        RenderSystem.setShader(() -> camoShader);
+        camoShader.setSampler("ScreenSampler", sceneTexture);
+        camoShader.setSampler("MaskSampler", maskTexture);
+        set(camoShader, "ScreenSize", (float) main.width, (float) main.height);
+        set(camoShader, "CamoTime", (float) ((System.nanoTime() - START_NANOS) / 1.0E9));
+        set(camoShader, "CamoStrength", ClientSettings.opticalStrength());
+        set(camoShader, "CamoOpacity", ClientSettings.opticalOpacity());
+        float softness = Math.max(2.0F, ClientSettings.opticalEdgeSoftness());
+        set(camoShader, "CamoSoftness", softness);
+
+        // The blurred silhouette reaches beyond the original outline. Include the blur radius and the
+        // largest possible displacement, but never spend fragments on the rest of the screen.
+        float pad = softness * 2.0F + ClientSettings.opticalStrength() * main.height * 1.5F + 4.0F;
+        float x0 = Math.max(0.0F, CamoCapture.minX() - pad);
+        float y0 = Math.max(0.0F, CamoCapture.minY() - pad);
+        float x1 = Math.min(main.width, CamoCapture.maxX() + pad);
+        float y1 = Math.min(main.height, CamoCapture.maxY() + pad);
+        drawRect(main, x0, y0, x1, y1);
+    }
+
+    /** Draws a rectangle in framebuffer pixels (y up) with matching texture coordinates. */
+    private static void drawRect(RenderTarget main, float x0, float y0, float x1, float y1) {
+        if (x1 - x0 < 1.0F || y1 - y0 < 1.0F) {
+            return;
+        }
+        float width = main.width;
+        float height = main.height;
+        Tesselator tesselator = Tesselator.getInstance();
+        BufferBuilder quad = tesselator.getBuilder();
+        quad.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.NEW_ENTITY);
+        vertex(quad, x0, y0, width, height);
+        vertex(quad, x1, y0, width, height);
+        vertex(quad, x1, y1, width, height);
+        vertex(quad, x0, y1, width, height);
+        tesselator.end();
+    }
+
+    private static void vertex(BufferBuilder quad, float x, float y, float width, float height) {
+        quad.vertex(x / width * 2.0F - 1.0F, y / height * 2.0F - 1.0F, 0.0F)
+                .color(1.0F, 1.0F, 1.0F, 1.0F)
+                .uv(x / width, y / height)
+                .overlayCoords(0, 0).uv2(0, 0).normal(0.0F, 0.0F, 1.0F).endVertex();
     }
 
     private static void set(ShaderInstance shader, String name, float value) {
@@ -130,15 +197,9 @@ public final class OpticalCamoRenderer {
         }
     }
 
-    private static void set(ShaderInstance shader, String name, float x, float y, float z, float w) {
-        Uniform uniform = shader.getUniform(name);
-        if (uniform != null) {
-            uniform.set(new org.joml.Vector4f(x, y, z, w));
-        }
-    }
-
     public static void onLevelUnload() {
         ScreenCopyTexture.release();
+        CamoMaskTarget.release();
         CamoCapture.reset();
     }
 }

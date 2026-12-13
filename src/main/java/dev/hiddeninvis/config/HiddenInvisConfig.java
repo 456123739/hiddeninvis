@@ -35,9 +35,9 @@ public final class HiddenInvisConfig {
         builder.comment("Optical camouflage (renderMode = OPTICAL).").push("optical");
         OPTICAL_STRENGTH = builder
                 .comment("How strongly the background is displaced, in screen UV units.",
-                        "0.012 is roughly 10 pixels at 1080p and reads as a clear heat shimmer;",
-                        "0.006 is subtle, 0.025 is very strong, 0.05 is extreme.")
-                .defineInRange("opticalStrength", 0.012D, 0.0D, 0.05D);
+                        "0.030 gives a clear but soft heat shimmer; 0.015 is subtle, 0.050 is strong.",
+                        "The displacement is isotropic and scales with screen height.")
+                .defineInRange("opticalStrength", 0.030D, 0.0D, 0.08D);
         OPTICAL_OPACITY = builder
                 .comment("How much of the displaced background replaces the body (1.0 = only the shimmer).")
                 .defineInRange("opticalOpacity", 1.0D, 0.0D, 1.0D);
@@ -47,7 +47,7 @@ public final class HiddenInvisConfig {
                         "The silhouette is blurred by this much before it is composited, which is what",
                         "makes the shimmer dissolve into the background instead of ending on an outline.",
                         "8-10 is subtle, 12-16 is a strong, very soft heat-haze look.")
-                .defineInRange("opticalEdgeSoftness", 10.0D, 2.0D, 48.0D);
+                .defineInRange("opticalEdgeSoftness", 14.0D, 2.0D, 48.0D);
         builder.pop();
 
         builder.comment("Particle suppression while a player is invisible.").push("particles");
@@ -113,6 +113,6 @@ public final class HiddenInvisConfig {
                            int blockReapplySeconds) {
 
         public static final Snapshot DEFAULT = new Snapshot(
-                RenderMode.OPTICAL, 0.012F, 1.0F, 10.0F, true, 1.5F, true, 0);
+                RenderMode.OPTICAL, 0.030F, 1.0F, 14.0F, true, 1.5F, true, 0);
     }
 }
