@@ -1,17 +1,14 @@
 #version 150
 
+// Positions arrive in clip space (baked on the CPU from the exact matrices of the entity pass), so
+// this stage is a pure pass-through and never depends on - or disturbs - global matrix state.
+
 in vec3 Position;
-in vec4 Color;
-in vec3 Normal;
+in vec2 UV0;
 
-uniform mat4 ModelViewMat;
-uniform mat4 ProjMat;
-
-out vec4 vertexColor;
-out vec3 vertexNormal;
+out vec2 vUv;
 
 void main() {
-    gl_Position = ProjMat * ModelViewMat * vec4(Position, 1.0);
-    vertexColor = Color;
-    vertexNormal = Normal;
+    gl_Position = vec4(Position, 1.0);
+    vUv = UV0;
 }

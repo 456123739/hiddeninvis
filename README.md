@@ -22,15 +22,17 @@ Minecraft **1.20.1 / Forge 47.x** 模组：魔改原版「隐身」效果，让�
 
 ### 光学隐身效果预览
 
-测试场景故意用黑白竖条纹背景（最容易看出扰动），第三人称：
+测试场景故意用黑白竖条纹背景（最容易看出扰动），第三人称，同一位置同一角度：
 
-| 可见状态 | 光学隐身（无光影） | 光学隐身（装光影时的降级方案） |
-|---|---|---|
-| ![visible](docs/previews/00-visible-player.png) | ![optical](docs/previews/01-optical-camo.png) | ![shimmer](docs/previews/03-shimmer-fallback.png) |
+| 可见状态 | 光学隐身 |
+|---|---|
+| ![visible](docs/previews/00-visible-player.png) | ![optical](docs/previews/01-optical-camo.png) |
 
-扰动随时间流动（动图）：![animation](docs/previews/02-optical-camo-animation.gif)
+扰动随时间流动（动图，局部放大）：![animation](docs/previews/03-optical-camo-animation.gif)
 
-局部放大，能看清条纹在身体轮廓内被扭曲：![zoom](docs/previews/04-optical-zoom.png) · ![shimmer zoom](docs/previews/05-shimmer-zoom.png)
+再放大一点，能看清条纹在身体轮廓内被扭曲、边缘是渐隐的（没有硬边）：![zoom](docs/previews/02-optical-zoom.png)
+
+默认强度 `opticalStrength = 0.012`（约 10 像素），已经是很明显的热浪感；想更弱/更强就改这一个值。
 
 ---
 
@@ -57,9 +59,9 @@ Minecraft **1.20.1 / Forge 47.x** 模组：魔改原版「隐身」效果，让�
 	renderMode = "OPTICAL"       # VANILLA / FULL / OPTICAL
 
 [optical]
-	opticalStrength = 0.005      # 背景位移强度（屏幕 UV，720p 下约 4 像素）
-	opticalOpacity = 0.92        # 扰动区域替代身体的程度
-	opticalForceFallback = false # 强制使用「光影安全」的微光方案
+	opticalStrength = 0.012      # 背景位移强度（屏幕 UV；1080p 下约 10 像素，0～0.05）
+	opticalOpacity = 1.0         # 扰动区域替代身体的程度（0 = 只轻微叠加，1 = 完全替代）
+	opticalEdgeSoftness = 10.0   # 轮廓渐隐宽度（像素，2～48）
 
 [particles]
 	hideParticles = true         # 是否屏蔽隐形玩家周围的粒子
@@ -86,30 +88,27 @@ Minecraft **1.20.1 / Forge 47.x** 模组：魔改原版「隐身」效果，让�
   原版影子本身就对隐形实体跳过（`EntityRenderDispatcher` 里 `!entity.isInvisible()` 判定），无需处理。
 
 * **OPTICAL（光学隐身 / 空气扰动折射）**
-  遮挡效果本质是「不画身体，改画背景的错位采样」。做两段：
+  效果本质是「不画身体，改画背景的错位采样」，分两步：
 
-  1. **取景**：在这个隐身玩家被画之前（`LivingEntityRenderer#render` 里拿到 render type 的那一刻），用
-     `glCopyTexSubImage2D` 把主帧缓冲整帧拷进一张纹理。这是纯 GPU 侧的拷贝，**没有任何回读**。
-     一帧只在该玩家可见时做一次；两个隐身玩家同屏就两次。
-  2. **取样**：玩家身体用自定义 core shader（`hiddeninvis:optical_camo`）绘制，每个片元用
-     `gl_FragCoord / ScreenSize` 得到屏幕坐标，叠上两组相位/频率不同的正弦扰动（细分量约 15 像素一周期，
-     竖向向上流动）后去采样那张拷贝纹理，于是身体位置上出现的是「被扭曲的背景」。
-     掠射角（模型法线朝向相机侧）扰动更强一点，像一层折射外壳；再加极淡的冷色描边让轮廓可读。
+  1. **收集几何**：世界渲染到这个隐身玩家时，不画他的模型，而是把模型顶点（已经带姿势、已经转换到
+     相机相对坐标）抄进一个数组，顺手把 CPU 端投影成裁剪空间坐标。盔甲/披风/手持物/饰品所在的
+     RenderLayer 循环照旧跳过。这一步不动 GL，所以在任何光影下都安全。
+  2. **收尾画一遍**：整帧渲染结束（光影包的 final pass 之后、GUI 之前）把主帧缓冲拷进一张纹理
+     （`glCopyTexSubImage2D`，纯 GPU，无回读），再把上一步收集的几何用自定义 core shader
+     `hiddeninvis:optical_camo` 画回去：片元用 `gl_FragCoord` 得屏幕坐标，叠三组相位/频率不同的正弦做位移，
+     然后采样那张拷贝纹理 —— 身体位置显示的就是「被扭曲的背景」。红蓝通道位移量略有差异，像一层真的折射。
 
-  开销：每可见隐身玩家每帧 1 次整帧拷贝（一次 GPU blit）+ 被身体覆盖像素上的 2 次纹理采样和几个 sin，
-  没有额外 pass、没有 render target 链、没有 CPU 回读。
+  **软边**：玩家屏幕包围盒会作为 uniform 传进 shader，越靠近轮廓边，位移量与不透明度越趋近 0
+  （`opticalEdgeSoftness` 像素宽），所以效果是「渐隐进背景」，不会有一圈硬边。
 
-  注入方式全部是「改调用参数」而不是替换指令：`getBuffer(...)` 的 render type 参数换成我们的类型、
-  alpha 换成 1.0、RenderLayer 循环跳过（所以光学隐身下同样不显示盔甲/手持物/饰品）。
-  这些注入在 `GhostRenderState.isActive() == false` 时是空转。
+  **开销**：每可见隐身玩家每帧 1 次整帧拷贝（一次 GPU blit）+ 一次几何 draw call + 覆盖像素上的 3 次纹理
+  采样和几个 sin；没有额外 render target、没有 CPU 回读、没有逐帧内存分配。
 
-* **装光影（Iris/Oculus）时的降级**
-  开着光影包时，实体写进去的是光影自己的 G-buffer，不是最终画面，采样它只会得到脏色；自定义 core shader
-  也不在光影的 patch 名单里。所以检测到光影包启用（`IrisCompat` 反射探测 Iris/Oculus API，不引入依赖）时，
-  自动切换到「微光方案」：用原版 `rendertype_entity_translucent` + 一组启动时程序化生成的 64×64 噪声贴图
-  （6 帧，5fps 循环）画在身体轮廓上，看起来是流动的淡蓝空气薄雾。
-  这条路径只用原版 shader，光影包认得它，因此不会违和或崩坏。
-  想要强制/强制关闭这条降级路径：`opticalForceFallback`。
+  **为什么放在帧尾而不是实体阶段**：Iris/Oculus 在世界渲染阶段把外来 shader 的颜色写入关掉（它们的
+  `MixinShaderInstance` 会 `colorMask(false)`），所以实体阶段根本画不出东西；而 final pass 之后
+  `isRenderingWorld=false`，颜色写入恢复正常，同一个 shader 就能正常画了 —— 一份代码同时适配有/无光影。
+
+  注入方式全部是「改调用参数 / 转发原调用」而不是删除指令，别的模组在同一处注入不会被打断。
 
 * **受伤破隐**：`LivingHurtEvent` + `LivingDamageEvent`（`EventPriority.LOWEST`，被其他模组取消则跳过），`LivingEntity#removeEffect` 会立即同步到客户端。可选 `MobEffectEvent.Applicable` 结果 `DENY` 实现破隐后锁定。
 
@@ -179,7 +178,7 @@ kinetic 的模型照常渲染、手持钻石剑可见、**钻石盔甲依旧不�
 |------|------|------|
 | `01-vanilla-baseline.png` | `renderMode = VANILLA` | 原版行为：**漂浮的钻石盔甲 + 剑**（身体不可见） |
 | `02-full-mode.png` | `renderMode = FULL` | 全空：盔甲/剑/身体全部消失 |
-| `01-optical-camo.png` / `02-optical-camo-animation.gif` | `OPTICAL` | 身体消失，条纹在轮廓内被扭曲并流动（见上文预览） |
+| `01-optical-camo.png` / `03-optical-camo-animation.gif` | `OPTICAL` | 身体消失，条纹在轮廓内被扭曲并流动，边缘渐隐（见上文预览） |
 | `05-particles-visible-filter-off.png` | `hideParticles = false` | 隐形玩家身上一大片粒子 |
 | `06-particles-hidden-filter-on.png` | `hideParticles = true` | 同场景完全干净 → 粒子全部被屏蔽 |
 | `07-damage-breaks-invisibility.png` | 被 `/damage` 命中后 | 立即显形（盔甲 + 身体可见），之后不再恢复隐身 |

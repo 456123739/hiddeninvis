@@ -33,10 +33,12 @@ public final class MixinTargets {
                     + "Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;"
                     + "ILnet/minecraft/world/entity/Entity;FFFFFF)V";
 
-    /** Call site that hands the chosen render type to the buffer source. */
-    public static final String GET_BUFFER =
-            "Lnet/minecraft/client/renderer/MultiBufferSource;getBuffer("
-                    + "Lnet/minecraft/client/renderer/RenderType;)Lcom/mojang/blaze3d/vertex/VertexConsumer;";
+    /** {@code GameRenderer#render(float, long, boolean)} - the whole frame, level + GUI. */
+    public static final String GAME_RENDER = "render(FJZ)V";
+
+    /** Call site that draws the world; the camouflage pass hooks in right behind it (Forge signature). */
+    public static final String LEVEL_RENDER_LEVEL =
+            "Lnet/minecraft/client/renderer/GameRenderer;renderLevel(FJLcom/mojang/blaze3d/vertex/PoseStack;)V";
 
     /** The one funnel every client particle goes through. */
     public static final String PARTICLE_ENGINE_CREATE_PARTICLE =

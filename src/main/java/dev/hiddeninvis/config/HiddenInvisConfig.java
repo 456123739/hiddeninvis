@@ -14,7 +14,7 @@ public final class HiddenInvisConfig {
     public static final ForgeConfigSpec.EnumValue<RenderMode> RENDER_MODE;
     public static final ForgeConfigSpec.DoubleValue OPTICAL_STRENGTH;
     public static final ForgeConfigSpec.DoubleValue OPTICAL_OPACITY;
-    public static final ForgeConfigSpec.BooleanValue OPTICAL_FORCE_FALLBACK;
+    public static final ForgeConfigSpec.DoubleValue OPTICAL_EDGE_SOFTNESS;
     public static final ForgeConfigSpec.BooleanValue HIDE_PARTICLES;
     public static final ForgeConfigSpec.DoubleValue PARTICLE_HIDE_RADIUS;
     public static final ForgeConfigSpec.BooleanValue BREAK_ON_DAMAGE;
@@ -35,17 +35,19 @@ public final class HiddenInvisConfig {
         builder.comment("Optical camouflage (renderMode = OPTICAL).").push("optical");
         OPTICAL_STRENGTH = builder
                 .comment("How strongly the background is displaced, in screen UV units.",
-                        "0.0035 is roughly 4 pixels at 1080p and reads as a clear heat shimmer;",
-                        "0.0015 is subtle, 0.008 is very obvious.")
-                .defineInRange("opticalStrength", 0.005D, 0.0D, 0.02D);
+                        "0.012 is roughly 10 pixels at 1080p and reads as a clear heat shimmer;",
+                        "0.006 is subtle, 0.025 is very strong, 0.05 is extreme.")
+                .defineInRange("opticalStrength", 0.012D, 0.0D, 0.05D);
         OPTICAL_OPACITY = builder
                 .comment("How much of the displaced background replaces the body (1.0 = only the shimmer).")
-                .defineInRange("opticalOpacity", 0.92D, 0.1D, 1.0D);
-        OPTICAL_FORCE_FALLBACK = builder
-                .comment("Use the shader-pack safe shimmer instead of screen-space refraction.",
-                        "Turn this on if a shader pack or a driver misbehaves; it is picked automatically",
-                        "whenever an Iris/Oculus shader pack is active.")
-                .define("opticalForceFallback", false);
+                .defineInRange("opticalOpacity", 1.0D, 0.0D, 1.0D);
+        OPTICAL_EDGE_SOFTNESS = builder
+                .comment("Width of the soft edge, in screen pixels (at 1080p; it is scaled with the",
+                        "framebuffer, so the effect looks the same at every resolution).",
+                        "The silhouette is blurred by this much before it is composited, which is what",
+                        "makes the shimmer dissolve into the background instead of ending on an outline.",
+                        "8-10 is subtle, 12-16 is a strong, very soft heat-haze look.")
+                .defineInRange("opticalEdgeSoftness", 10.0D, 2.0D, 48.0D);
         builder.pop();
 
         builder.comment("Particle suppression while a player is invisible.").push("particles");
@@ -91,7 +93,7 @@ public final class HiddenInvisConfig {
                     RENDER_MODE.get(),
                     OPTICAL_STRENGTH.get().floatValue(),
                     OPTICAL_OPACITY.get().floatValue(),
-                    OPTICAL_FORCE_FALLBACK.get(),
+                    OPTICAL_EDGE_SOFTNESS.get().floatValue(),
                     HIDE_PARTICLES.get(),
                     PARTICLE_HIDE_RADIUS.get().floatValue(),
                     BREAK_ON_DAMAGE.get(),
@@ -104,13 +106,13 @@ public final class HiddenInvisConfig {
     public record Snapshot(RenderMode mode,
                            float opticalStrength,
                            float opticalOpacity,
-                           boolean opticalForceFallback,
+                           float opticalEdgeSoftness,
                            boolean hideParticles,
                            float particleHideRadius,
                            boolean breakOnDamage,
                            int blockReapplySeconds) {
 
         public static final Snapshot DEFAULT = new Snapshot(
-                RenderMode.OPTICAL, 0.005F, 0.92F, false, true, 1.5F, true, 0);
+                RenderMode.OPTICAL, 0.012F, 1.0F, 10.0F, true, 1.5F, true, 0);
     }
 }

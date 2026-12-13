@@ -14,6 +14,4 @@ fill 4 -60 -4 4 -53 -4 minecraft:black_concrete
 fill 6 -60 -4 6 -53 -4 minecraft:black_concrete
 fill 8 -60 -4 8 -53 -4 minecraft:black_concrete
 fill 10 -60 -4 10 -53 -4 minecraft:black_concrete
-# wall behind the player so the third person camera pushes in close (bigger preview framing)
-fill -5 -60 2 5 -53 2 minecraft:white_concrete
 tp @s 0.5 -60 0.5 180 0

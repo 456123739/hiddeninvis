@@ -1,10 +1,12 @@
 package dev.hiddeninvis.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import dev.hiddeninvis.client.GhostRenderState;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import dev.hiddeninvis.client.CamoCapture;
+import dev.hiddeninvis.client.CamoContext;
 import dev.hiddeninvis.client.OpticalCamoRenderer;
+import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.world.entity.Entity;
@@ -16,56 +18,47 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 /**
  * Rendering for hidden players.
  *
- * <p>Vanilla already knows how to pick a different render type (the spectator "ghost" variant), so
- * instead of re-implementing the render pipeline this mixin only rewrites arguments of existing
- * calls:</p>
+ * <p>Instead of re-implementing the render pipeline this mixin only rewrites existing calls:</p>
  * <ol>
- *     <li>ask for the ghost render type so a render type is produced at all,</li>
- *     <li>swap in the optical camouflage render type when the mode asks for it,</li>
- *     <li>override the alpha,</li>
+ *     <li>ask for the translucent "ghost" render type, so vanilla produces a render type at all for
+ *     an invisible body (otherwise the model call is skipped entirely),</li>
+ *     <li>redirect the model submission: the camera-relative geometry is collected for the optical
+ *     camouflage instead of being drawn,</li>
  *     <li>and skip the render layer loop, which is where armour, capes, held items, TACZ guns and
  *     curios are drawn.</li>
  * </ol>
  *
  * <p>Every hook is a no-op when no hidden player is being drawn, and all of them modify call
- * arguments instead of removing instructions, so other mods' injections at the same call sites keep
+ * arguments or delegate the original call, so other mods' injections at the same call sites keep
  * working.</p>
  */
 @Mixin(LivingEntityRenderer.class)
 public abstract class LivingEntityRendererMixin {
 
+    private static long lastLog;
+
     @ModifyArg(
             method = MixinTargets.LIVING_ENTITY_RENDER,
             at = @At(value = "INVOKE", target = MixinTargets.GET_RENDER_TYPE),
             index = 2)
-    private boolean hiddeninvis$forceGhostRenderType(boolean ghostToLocalPlayer) {
-        return ghostToLocalPlayer || GhostRenderState.isActive();
+    private boolean hiddeninvis$forceGhostRenderType(boolean translucent) {
+        return translucent || CamoContext.isCapturing();
     }
 
-    @ModifyArg(
+    @Redirect(
             method = MixinTargets.LIVING_ENTITY_RENDER,
-            at = @At(value = "INVOKE", target = MixinTargets.GET_BUFFER),
-            index = 0)
-    private RenderType hiddeninvis$overrideRenderType(RenderType renderType) {
-        if (GhostRenderState.isOptical()) {
-            RenderType camo = OpticalCamoRenderer.currentRenderType();
-            if (camo != null) {
-                return camo;
-            }
+            at = @At(value = "INVOKE", target = MixinTargets.MODEL_RENDER_TO_BUFFER))
+    @SuppressWarnings("rawtypes")
+    private void hiddeninvis$captureBody(EntityModel model, PoseStack poseStack, VertexConsumer buffer,
+                                         int packedLight, int packedOverlay,
+                                         float red, float green, float blue, float alpha) {
+        if (CamoContext.isCapturing() && OpticalCamoRenderer.ready()) {
+            // Same pose, same vertices - only the destination changes.
+            model.renderToBuffer(poseStack, CamoCapture.sink(), packedLight, packedOverlay,
+                    red, green, blue, alpha);
+            return;
         }
-        return renderType;
-    }
-
-    @ModifyArg(
-            method = MixinTargets.LIVING_ENTITY_RENDER,
-            at = @At(value = "INVOKE", target = MixinTargets.MODEL_RENDER_TO_BUFFER),
-            index = 7)
-    private float hiddeninvis$overrideAlpha(float alpha) {
-        if (!GhostRenderState.isActive()) {
-            return alpha;
-        }
-        // Optical camouflage controls its opacity in the shader / texture alpha.
-        return GhostRenderState.isOptical() ? 1.0F : GhostRenderState.alpha();
+        model.renderToBuffer(poseStack, buffer, packedLight, packedOverlay, red, green, blue, alpha);
     }
 
     @Redirect(
@@ -76,7 +69,7 @@ public abstract class LivingEntityRendererMixin {
                                               int packedLight, Entity entity,
                                               float limbSwing, float limbSwingAmount, float partialTick,
                                               float ageInTicks, float netHeadYaw, float headPitch) {
-        if (GhostRenderState.isActive()) {
+        if (CamoContext.isCapturing()) {
             return;
         }
         layer.render(poseStack, buffer, packedLight, entity,

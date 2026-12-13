@@ -19,14 +19,16 @@ repositories {
 minecraft {
     mappings channel: 'official', version: minecraft_version
     runs {
-        client {
-            workingDirectory file('run/client')
-            property 'forge.logging.console.level', 'info'
-            args '--quickPlaySingleplayer', 'test'
-        }
         server {
             workingDirectory file('run/server')
             property 'forge.logging.console.level', 'info'
+        }
+        client {
+            workingDirectory file('run/client')
+            property 'forge.logging.console.level', 'info'
+            // Keep the dev client small: this machine is shared and an unbounded heap can OOM the host.
+            jvmArgs '-Xms512m', '-Xmx2g', '-XX:+UseSerialGC', '-XX:MaxMetaspaceSize=768m'
+            args '--quickPlaySingleplayer', 'test'
         }
     }
 }

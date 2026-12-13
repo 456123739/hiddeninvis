@@ -5,9 +5,9 @@
   "compatibilityLevel": "JAVA_17",
   "refmap": "hiddeninvis.refmap.json",
   "client": [
+    "GameRendererMixin",
     "LivingEntityRendererMixin",
-    "ParticleEngineMixin",
-    "RenderStateShardAccessor"
+    "ParticleEngineMixin"
   ],
   "injectors": {
     "defaultRequire": 1

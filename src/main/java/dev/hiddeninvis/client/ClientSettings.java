@@ -9,21 +9,21 @@ import dev.hiddeninvis.RenderMode;
 public final class ClientSettings {
 
     private static volatile RenderMode mode = RenderMode.OPTICAL;
-    private static volatile float opticalStrength = 0.005F;
-    private static volatile float opticalOpacity = 0.92F;
-    private static volatile boolean opticalForceFallback;
+    private static volatile float opticalStrength = 0.012F;
+    private static volatile float opticalOpacity = 1.0F;
+    private static volatile float opticalEdgeSoftness = 10.0F;
     private static volatile boolean hideParticles = true;
     private static volatile float particleHideRadius = 1.5F;
 
     private ClientSettings() {
     }
 
-    public static void apply(RenderMode newMode, float newStrength, float newOpacity, boolean newForceFallback,
+    public static void apply(RenderMode newMode, float newStrength, float newOpacity, float newEdgeSoftness,
                              boolean newHideParticles, float newRadius) {
         mode = newMode == null ? RenderMode.OPTICAL : newMode;
-        opticalStrength = clamp(newStrength, 0.0F, 0.02F);
-        opticalOpacity = clamp(newOpacity, 0.1F, 1.0F);
-        opticalForceFallback = newForceFallback;
+        opticalStrength = clamp(newStrength, 0.0F, 0.05F);
+        opticalOpacity = clamp(newOpacity, 0.0F, 1.0F);
+        opticalEdgeSoftness = clamp(newEdgeSoftness, 2.0F, 48.0F);
         hideParticles = newHideParticles;
         particleHideRadius = clamp(newRadius, 0.0F, 32.0F);
     }
@@ -40,8 +40,9 @@ public final class ClientSettings {
         return opticalOpacity;
     }
 
-    public static boolean opticalForceFallback() {
-        return opticalForceFallback;
+    /** Blur radius of the silhouette edge, in screen pixels. */
+    public static float opticalEdgeSoftness() {
+        return opticalEdgeSoftness;
     }
 
     public static boolean hideParticles() {

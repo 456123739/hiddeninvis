@@ -18,16 +18,16 @@ public final class SyncConfigPacket {
     private final RenderMode mode;
     private final float opticalStrength;
     private final float opticalOpacity;
-    private final boolean opticalForceFallback;
+    private final float opticalEdgeSoftness;
     private final boolean hideParticles;
     private final float particleHideRadius;
 
     public SyncConfigPacket(RenderMode mode, float opticalStrength, float opticalOpacity,
-                            boolean opticalForceFallback, boolean hideParticles, float particleHideRadius) {
+                            float opticalEdgeSoftness, boolean hideParticles, float particleHideRadius) {
         this.mode = mode;
         this.opticalStrength = opticalStrength;
         this.opticalOpacity = opticalOpacity;
-        this.opticalForceFallback = opticalForceFallback;
+        this.opticalEdgeSoftness = opticalEdgeSoftness;
         this.hideParticles = hideParticles;
         this.particleHideRadius = particleHideRadius;
     }
@@ -38,7 +38,7 @@ public final class SyncConfigPacket {
                 snapshot.mode(),
                 snapshot.opticalStrength(),
                 snapshot.opticalOpacity(),
-                snapshot.opticalForceFallback(),
+                snapshot.opticalEdgeSoftness(),
                 snapshot.hideParticles(),
                 snapshot.particleHideRadius());
     }
@@ -47,7 +47,7 @@ public final class SyncConfigPacket {
         buf.writeEnum(this.mode);
         buf.writeFloat(this.opticalStrength);
         buf.writeFloat(this.opticalOpacity);
-        buf.writeBoolean(this.opticalForceFallback);
+        buf.writeFloat(this.opticalEdgeSoftness);
         buf.writeBoolean(this.hideParticles);
         buf.writeFloat(this.particleHideRadius);
     }
@@ -57,14 +57,14 @@ public final class SyncConfigPacket {
                 buf.readEnum(RenderMode.class),
                 buf.readFloat(),
                 buf.readFloat(),
-                buf.readBoolean(),
+                buf.readFloat(),
                 buf.readBoolean(),
                 buf.readFloat());
     }
 
     public static void handle(SyncConfigPacket packet, Supplier<NetworkEvent.Context> context) {
         DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> dev.hiddeninvis.client.ClientSettings.apply(
-                packet.mode, packet.opticalStrength, packet.opticalOpacity, packet.opticalForceFallback,
+                packet.mode, packet.opticalStrength, packet.opticalOpacity, packet.opticalEdgeSoftness,
                 packet.hideParticles, packet.particleHideRadius));
     }
 }

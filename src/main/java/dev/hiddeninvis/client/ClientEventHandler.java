@@ -24,6 +24,8 @@ import net.minecraftforge.fml.common.Mod;
 @Mod.EventBusSubscriber(modid = HiddenInvis.MODID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class ClientEventHandler {
 
+
+
     private ClientEventHandler() {
     }
 
@@ -31,8 +33,8 @@ public final class ClientEventHandler {
     public static void onClientTick(TickEvent.ClientTickEvent event) {
         if (event.phase == TickEvent.Phase.END) {
             InvisiblePlayerCache.refresh();
-            // Never let a ghost state survive a tick, whatever another mod does to the render pass.
-            GhostRenderState.clear();
+            // Safety net: a capture that was never consumed must not survive into the next tick.
+            CamoContext.clear();
         }
     }
 
@@ -44,18 +46,17 @@ public final class ClientEventHandler {
     }
 
     /**
-     * FULL/OPTICAL mode: cancel as early as possible so that even mods that render attachments
-     * inside {@link RenderPlayerEvent} cannot leak the player's presence.
+     * FULL mode: cancel as early as possible so that even mods that render attachments inside
+     * {@link RenderPlayerEvent} cannot leak the player's presence.
      */
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onRenderPlayerPre(RenderPlayerEvent.Pre event) {
-        GhostRenderState.clear();
-        Player player = event.getEntity();
-        if (!isHiddenFromLocalPlayer(player)) {
+        CamoContext.clear();
+        if (!isHiddenFromLocalPlayer(event.getEntity())) {
             return;
         }
-        // Only FULL hides this early. OPTICAL has to reach LivingEntityRenderer so the camouflage
-        // body is actually drawn (and so mods that take over the player render keep working).
+        // Only FULL hides this early. OPTICAL has to reach LivingEntityRenderer, because that is
+        // where the geometry of the camouflage silhouette is collected.
         if (ClientSettings.mode() == RenderMode.FULL) {
             event.setCanceled(true);
         }
@@ -64,11 +65,8 @@ public final class ClientEventHandler {
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onRenderLivingPre(RenderLivingEvent.Pre<?, ?> event) {
         // Reset first: a stale camo flag can then never bleed into an unrelated entity.
-        GhostRenderState.clear();
-        if (!(event.getEntity() instanceof Player player)) {
-            return;
-        }
-        if (!isHiddenFromLocalPlayer(player)) {
+        CamoContext.clear();
+        if (!(event.getEntity() instanceof Player player) || !isHiddenFromLocalPlayer(player)) {
             return;
         }
         RenderMode mode = ClientSettings.mode();
@@ -81,18 +79,31 @@ public final class ClientEventHandler {
         if (mode == RenderMode.OPTICAL) {
             if (!(event.getRenderer() instanceof PlayerRenderer)) {
                 // The player renderer was replaced by another mod (kinetic, YSM, ...). Its drawing
-                // never goes through LivingEntityRenderer#render, so we cannot tint or refract it -
+                // never goes through LivingEntityRenderer#render, so there is no geometry to collect -
                 // degrade to a complete hide instead of showing a fully opaque model.
                 event.setCanceled(true);
                 return;
             }
-            GhostRenderState.beginOptical();
+            if (!OpticalCamoRenderer.ready()) {
+                event.setCanceled(true);
+                return;
+            }
+            CamoContext.beginCapture();
+            CamoCapture.addBounds(player, orthoWidth(), orthoHeight());
         }
     }
 
     @SubscribeEvent
     public static void onRenderLivingPost(RenderLivingEvent.Post<?, ?> event) {
-        GhostRenderState.clear();
+        CamoContext.clear();
+    }
+
+    private static float orthoWidth() {
+        return Minecraft.getInstance().getMainRenderTarget().width;
+    }
+
+    private static float orthoHeight() {
+        return Minecraft.getInstance().getMainRenderTarget().height;
     }
 
     private static boolean isHiddenFromLocalPlayer(Player player) {

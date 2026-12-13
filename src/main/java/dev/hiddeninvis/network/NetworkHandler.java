@@ -16,7 +16,7 @@ import net.minecraftforge.server.ServerLifecycleHooks;
  */
 public final class NetworkHandler {
 
-    private static final String PROTOCOL_VERSION = "2";
+    private static final String PROTOCOL_VERSION = "3";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(HiddenInvis.MODID, "main"),

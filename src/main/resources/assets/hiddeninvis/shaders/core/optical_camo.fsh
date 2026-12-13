@@ -1,55 +1,57 @@
 #version 150
 
-// Optical camouflage: the body is never drawn. Every fragment samples the already rendered scene
-// (a GPU copy of the frame taken right before this player is drawn) at a slightly warped screen
-// position, so the background behind the player ripples like hot air.
-//
-// Cost: one framebuffer copy per visible camo player per frame (a single GPU blit, no read-back),
-// plus two texture taps and a few sines for the pixels the body actually covers.
+// The hidden player's geometry, drawn after the world with the finished frame sampled at a warped
+// position. The warp is strong in the middle of the silhouette and fades to nothing over the last
+// few pixels at its outline, so the effect dissolves into the background instead of ending on a hard
+// edge. Red and blue are sampled with slightly different offsets, which reads as a real lens.
 
 uniform sampler2D ScreenSampler;
 
 uniform vec2 ScreenSize;
+uniform vec4 CamoRect;      // x0, y0, x1, y1 in framebuffer pixels, y up
 uniform float CamoTime;
 uniform float CamoStrength;
 uniform float CamoOpacity;
-uniform vec3 CamoTint;
-
-in vec4 vertexColor;
-in vec3 vertexNormal;
+uniform float CamoSoftness;
 
 out vec4 fragColor;
 
-// Two octaves, both travelling upwards: fine ripples (~15 px on a 720p frame) that read inside the
-// silhouette, and a slow bend that moves the outline as a whole. Nothing is fetched from a noise
-// texture - these are four phase-shifted sines.
+// Three sines per axis: a slow bend that moves the whole patch, plus two fine ripples (~15 px on a
+// 720p frame) that read as rising air. No texture lookups, no noise texture.
 vec2 shimmer(vec2 uv, float t) {
     float slowY = sin(uv.y * 34.0 - t * 1.4);
     float slowX = sin(uv.x * 21.0 - t * 0.9);
     float fastA = sin(uv.y * 132.0 - t * 2.4 + uv.x * 14.0);
     float fastB = sin(uv.y * 88.0 + t * 1.7 - uv.x * 11.0 + 1.7);
-    return vec2(slowX * 0.30 + fastA * 0.60,
-                slowY * 0.50 + fastB * 0.65);
+    return vec2(slowX * 0.35 + fastA * 0.75,
+                slowY * 0.55 + fastB * 0.80);
 }
 
 void main() {
-    vec2 screenUv = gl_FragCoord.xy / ScreenSize;
+    // Screen position in pixels (y up, same space as CamoRect) and in [0,1] for the lookups.
+    vec2 pixel = gl_FragCoord.xy;
+    vec2 uv = pixel / ScreenSize;
 
-    // Grazing angles get a stronger bend, like a refractive shell; flat-on faces stay calm.
-    float rim = smoothstep(0.25, 1.0, 1.0 - abs(normalize(vertexNormal).z));
+    // Soft border: 1 in the middle of the silhouette, 0 at its screen-space outline.
+    float dx = min(pixel.x - CamoRect.x, CamoRect.z - pixel.x);
+    float dy = min(pixel.y - CamoRect.y, CamoRect.w - pixel.y);
+    float fade = smoothstep(0.0, CamoSoftness, min(dx, dy));
+    if (fade <= 0.002) {
+        discard;
+    }
 
-    vec2 offset = shimmer(screenUv, CamoTime) * CamoStrength * (0.75 + 0.65 * rim);
+    vec2 offset = shimmer(uv, CamoTime) * CamoStrength * fade;
 
-    // A second, stronger tap softens the displacement so thin background edges do not tear.
-    vec2 uv1 = clamp(screenUv + offset, vec2(0.001), vec2(0.999));
-    vec2 uv2 = clamp(screenUv + offset * 1.85, vec2(0.001), vec2(0.999));
-    vec3 behind = texture(ScreenSampler, uv1).rgb * 0.65
-                + texture(ScreenSampler, uv2).rgb * 0.35;
+    // Chromatic split: red bends a little more than green, blue a little less. Just enough to read
+    // as a lens without turning the silhouette into a rainbow.
+    vec3 behind = vec3(
+            texture(ScreenSampler, clamp(uv + offset * 1.07, vec2(0.001), vec2(0.999))).r,
+            texture(ScreenSampler, clamp(uv + offset, vec2(0.001), vec2(0.999))).g,
+            texture(ScreenSampler, clamp(uv + offset * 0.93, vec2(0.001), vec2(0.999))).b);
 
-    // A whisper of cool tint keeps the silhouette readable on flat backgrounds, plus a slow glint.
-    vec3 tinted = mix(behind, behind * CamoTint, 0.22 + 0.18 * rim);
-    tinted += (0.5 + 0.5 * sin(CamoTime * 2.6 + screenUv.y * 173.0)) * 0.010 * CamoTint;
+    // A faint cool sheen plus a slow glint keeps the patch readable on flat backgrounds.
+    vec3 tinted = mix(behind, behind * vec3(0.97, 1.0, 1.06), 0.35);
+    tinted += (0.5 + 0.5 * sin(CamoTime * 2.6 + uv.y * 173.0)) * 0.012 * vec3(0.6, 0.85, 1.0);
 
-    float alpha = CamoOpacity * vertexColor.a * (0.94 + 0.06 * rim);
-    fragColor = vec4(tinted, alpha);
+    fragColor = vec4(tinted, CamoOpacity * fade);
 }

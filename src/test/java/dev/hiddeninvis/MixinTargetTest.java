@@ -54,7 +54,15 @@ class MixinTargetTest {
         assertContains(calls, MixinTargets.GET_RENDER_TYPE, "ghost render type call site");
         assertContains(calls, MixinTargets.MODEL_RENDER_TO_BUFFER, "model submission call site");
         assertContains(calls, MixinTargets.RENDER_LAYER_RENDER, "render layer loop call site");
-        assertContains(calls, MixinTargets.GET_BUFFER, "buffer source call site");
+    }
+
+    @Test
+    void gameRendererStillCallsRenderLevelWithTheDescriptorWeHook() {
+        ClassNode node = read("net/minecraft/client/renderer/GameRenderer");
+        assertNotNull(findMethod(node, "render", "(FJZ)V"),
+                "GameRenderer.render descriptor changed; the camouflage composite would never run");
+        MethodNode render = findMethod(node, "render", "(FJZ)V");
+        assertContains(invokes(render), MixinTargets.LEVEL_RENDER_LEVEL, "level rendering call site");
     }
 
     @Test
