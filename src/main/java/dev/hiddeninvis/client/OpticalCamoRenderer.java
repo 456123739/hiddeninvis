@@ -80,11 +80,15 @@ public final class OpticalCamoRenderer {
             blurHorizontal(main);
             composite(main, sceneTexture, CamoMaskTarget.blurTexture());
         } finally {
+            // Leave the same state vanilla leaves after the level: opaque, depth-tested, culled.
+            // Anything else can leak into the hand/GUI pass that follows this hook and into other
+            // mods' rendering (and a shader pack's cached state).
+            RenderSystem.depthFunc(GL11.GL_LEQUAL);
             RenderSystem.depthMask(true);
             RenderSystem.enableDepthTest();
+            RenderSystem.disableBlend();
             RenderSystem.defaultBlendFunc();
-            RenderSystem.enableBlend();
-            RenderSystem.disableCull();
+            RenderSystem.enableCull();
             RenderSystem.colorMask(true, true, true, true);
             main.bindWrite(true);
             CamoCapture.reset();

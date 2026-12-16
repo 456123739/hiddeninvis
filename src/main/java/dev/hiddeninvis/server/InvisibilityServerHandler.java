@@ -66,18 +66,24 @@ public final class InvisibilityServerHandler {
             return;
         }
         MobEffect effect = event.getEffectInstance().getEffect();
-        if (effect != MobEffects.INVISIBILITY) {
-            return;
-        }
         Long until = reapplyLockedUntil.get(player.getUUID());
-        if (until == null) {
-            return;
-        }
-        if (player.level().getGameTime() < until) {
+        if (blocksReapply(effect, player.level().getGameTime(), until)) {
             event.setResult(Event.Result.DENY);
-        } else {
+        } else if (effect == MobEffects.INVISIBILITY && until != null) {
+            // Lockout expired for invisibility: forget it.
             reapplyLockedUntil.remove(player.getUUID());
         }
+    }
+
+    /**
+     * The single decision used by {@link #onEffectApplicable}: only the invisibility effect is ever
+     * blocked, and only while that player's own post-damage lockout is still running. Every other
+     * effect - night vision, strength, anything - is never touched.
+     *
+     * <p>Kept as a pure function so it can be tested headlessly against the real effect registry.</p>
+     */
+    static boolean blocksReapply(MobEffect effect, long gameTime, Long lockedUntil) {
+        return effect == MobEffects.INVISIBILITY && lockedUntil != null && gameTime < lockedUntil;
     }
 
     @SubscribeEvent
